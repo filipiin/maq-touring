@@ -1,45 +1,53 @@
 #ifndef MT_H
 #define MT_H
-
 #include <stddef.h>
+#include <stdint.h>
 
-#define TAPE_SIZE 512
-#define BRANCO    '_'
+#define TAPE_SIZE 768
 
-typedef enum { ESQ = -1, DIR = +1 } Movimento;
+typedef enum { MT_ACEITA, MT_REJEITA, MT_LIMITE } MT_Resultado;
 
 typedef struct {
-    int       origem;
-    char      le;
-    int       destino;
-    char      escreve;
-    Movimento move;
+    int      origem;
+    uint16_t le;        /* S_ANY = coringa */
+    int      destino;
+    uint16_t escreve;   /* S_KEEP = nao escreve */
+    int8_t   move;
 } Transicao;
 
-typedef struct {
-    char             fita[TAPE_SIZE];
+typedef struct MaquinaTuring MaquinaTuring;
+typedef int (*MT_Hook)(MaquinaTuring *mt);
+
+struct MaquinaTuring {
+    uint16_t         fita[TAPE_SIZE];
     int              cabecote;
-    int              estado;
-    int              q_aceita;
-    int              q_rejeita;
+    int              estado, q_aceita, q_rejeita;
     const Transicao *delta;
     int              n_delta;
     unsigned long    passos;
-    int              overflow;   /* 1 se o cabeçote saiu da fita */
-} MaquinaTuring;
+    int              overflow;
+    MT_Hook          hook;
+    int              hook_estado;
 
-/* Inicializa a fita com a entrada; retorna 0 em sucesso, -1 se não couber. */
-int  mt_inicializar(MaquinaTuring *mt, const Transicao *delta, int n_delta,
-                    int q0, int q_aceita, int q_rejeita,
-                    const char *entrada, size_t len);
+    /* instrumentacao do ultimo passo, para o traco */
+    uint16_t u_le;
+    uint16_t u_escreve;
+    int8_t   u_move;
+    int      u_destino;
+    int      u_hook;
+    int      u_pos_antes;
+};
 
-/* Executa um passo. Retorna 1 se parou (aceita/rejeita/overflow), 0 se continua. */
-int  mt_passo(MaquinaTuring *mt);
+int          mt_inicializar(MaquinaTuring *mt, const Transicao *delta, int n,
+                            int q0, int qa, int qr,
+                            const uint16_t *entrada, size_t len);
+int          mt_passo(MaquinaTuring *mt);
+MT_Resultado mt_executar(MaquinaTuring *mt, unsigned long limite);
+MT_Resultado mt_executar_traco(MaquinaTuring *mt, unsigned long limite);
+void         mt_instalar_hook(MaquinaTuring *mt, MT_Hook h, int estado);
+void         mt_fita_str(const MaquinaTuring *mt, char *out, size_t n);
+void         mt_imprimir_fita(const MaquinaTuring *mt);
 
-/* Executa até parar ou até limite_passos. Retorna 1 aceita, 0 rejeita. */
-int  mt_executar(MaquinaTuring *mt, unsigned long limite_passos);
-
-/* Imprime a fita com marcador '^' sob o cabeçote. */
-void mt_imprimir_fita(const MaquinaTuring *mt);
+extern int mt_traco_ativo;
 
 #endif
